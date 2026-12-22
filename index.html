@@ -601,13 +601,14 @@ html .seg button[aria-pressed="true"],html .tb-seg button[aria-pressed="true"],h
 html input:focus-visible,html select:focus-visible,html textarea:focus-visible{border-color:var(--k-blau)!important}
 
 /* Volle Breite */
-html main,html footer.site{max-width:none}
+html main,html footer.site,html .wrap{max-width:none}
+html .wrap{padding-left:clamp(14px,2.4vw,36px);padding-right:clamp(14px,2.4vw,36px)}
 html main{padding-left:clamp(14px,2.4vw,36px);padding-right:clamp(14px,2.4vw,36px)}
 
 /* Titel: kompakt statt Plakat */
 html h1{font-size:clamp(24px,2.2vw,30px);font-weight:400;letter-spacing:-.02em;line-height:1.2}
 html h1 span,html h1 b{font-variation-settings:normal}
-html h1 em{font-style:normal;background:none;-webkit-background-clip:border-box;background-clip:border-box;color:inherit;padding:0}
+html body h1 em{font-style:normal!important;background:none;-webkit-background-clip:border-box;background-clip:border-box;color:inherit!important;padding:0}
 html .head{padding-top:calc(80px + env(safe-area-inset-top))}
 html.eingebettet .head{padding-top:4px}
 html .eyebrow{font-family:var(--display);text-transform:none;letter-spacing:0;font-size:13.5px;color:var(--k-tinte-2)}
