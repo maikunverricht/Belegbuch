@@ -3033,7 +3033,19 @@ addEventListener('storage', e => { if (e.key === 'wb-signal' && e.newValue) { tr
 /* Offline nach dem ersten Laden (RB-01) */
 
 window.addEventListener('focus', async () => { if (S.root && !S.busy && !ANALYSE.laeuft && ['eingang', 'vorschlaege'].includes(S.ansicht) && !$('dialog[open]') && !$('.zoom')) { const n = S.eingang.length; await ladeEingang(); if (S.eingang.length !== n) zeichne(); } });
-start();
+/* Seit 23.12.2026: „Beleg scannen“ auf der Übersicht im Kontor nimmt das Foto auf und schickt es hierher.
+   „beleg-bereit“ sagt dem Kontor, dass es senden kann, „beleg-da“ bestätigt den Empfang.
+   Liegt schon ein Beleg in der Vorschau, kommt der neue dazu. */
+if (window.parent !== window) {
+  addEventListener('message', async e => {
+    if (e.source !== window.parent || e.origin !== location.origin || !e.data || e.data.wb !== 'beleg-erfassen' || !(S.mobil || S.root)) return;
+    window.parent.postMessage({ wb: 'beleg-da' }, location.origin);
+    const vorher = $('#dlgVorschau').open ? VS.belege : [];
+    try { await erfasse(e.data.dateien || []); } catch (err) { toast('Das Foto ließ sich nicht lesen: ' + err.message, { fehler: true }); return; }
+    if (vorher.length) { VS.belege = vorher.concat(VS.belege); VS.aktiv = vorher.length; zeigeVorschau(); }
+  });
+}
+start().then(() => { if (window.parent !== window) { try { window.parent.postMessage({ wb: 'beleg-bereit' }, location.origin); } catch (e) {} } });
 window.__bb = { S, FS, erkennen, vorschlagen, relevant };
 
 </script>
