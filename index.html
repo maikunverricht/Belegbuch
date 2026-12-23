@@ -663,6 +663,10 @@ html .bb-satz{font-weight:400;letter-spacing:-.02em;font-variation-settings:norm
 html .bb-mappe::before{display:none}
 /* ═══ Ende Werkbank-Leitstand ═══ */
 </style>
+<!-- Himmel im Kopfband, eine Quelle für Kontor und alle Werkzeuge -->
+<script src="../Kontor/himmel/himmel.js" defer></script>
+<link rel="stylesheet" href="../Kontor/himmel/form.css">
+<script src="../Kontor/himmel/bewegung.js" defer></script>
 </head>
 <body>
 <div class="bg" aria-hidden="true"><i class="g1"></i><i class="g2"></i></div>
@@ -2702,16 +2706,17 @@ async function zeigeSteuerpaket() {
     if (S.cfg.abgeschlossen.includes(jahr)) return toast('Jahr ist abgeschlossen', { fehler: true });
     const offen = (S.index[String(jahr)] || []).filter(b => b.zahlstatus === 'offen');
     if (offen.length && !(await frage(`${offen.length} offene Rechnung${offen.length > 1 ? 'en' : ''}`, 'Offene Rechnungen zählen nicht mit und stehen in der Übersicht unter „noch offen“. Paket trotzdem erzeugen?', 'Erzeugen'))) return;
-    ev.target.disabled = true; ev.target.textContent = 'Wird erzeugt …';
-    try { const n = await erzeugePaket(jahr); d.close(); toast(`Steuerpaket ${jahr}: ${n} Dateien in ${jahr}/_Steuerpaket`); }
-    catch (e) { toast('Paket fehlgeschlagen: ' + e.message, { fehler: true }); ev.target.disabled = false; ev.target.textContent = 'Paket erzeugen'; }
+    const knopf = ev.currentTarget || ev.target; knopf.disabled = true; knopf.textContent = 'Wird erzeugt …';
+    const lauf = window.WBBewegung ? WBBewegung.fortschritt(knopf) : null;
+    try { const n = await erzeugePaket(jahr, lauf && lauf.setze); if (lauf) await lauf.fertig(); d.close(); toast(`Steuerpaket ${jahr}: ${n} Dateien in ${jahr}/_Steuerpaket`); }
+    catch (e) { toast('Paket fehlgeschlagen: ' + e.message, { fehler: true }); if (lauf) lauf.abbruch(); knopf.disabled = false; knopf.textContent = 'Paket erzeugen'; }
   } }, 'Paket erzeugen')]);
 }
-async function erzeugePaket(jahr) {
+async function erzeugePaket(jahr, melde) {
   const { PDFDocument, StandardFonts, rgb } = await pdfLib();
   const alle = S.index[String(jahr)] || []; const ver = veranlagung(jahr);
   const gruppen = ver === 'einzel' ? S.cfg.personen.map(p => ({ p: p.kurz, pfad: [String(jahr), '_Steuerpaket', p.kurz] })) : [{ p: null, pfad: [String(jahr), '_Steuerpaket'] }];
-  let n = 0;
+  let n = 0, belege = 0; const belegeAlle = Math.max(1, alle.filter(b => b.zahlstatus !== 'offen').length * gruppen.length);
   for (const g of gruppen) {
     const faktor = b => g.p ? anteilPerson(b, g.p, jahr) : 1;
     const l = alle.filter(b => faktor(b) > 0);
@@ -2737,6 +2742,7 @@ async function erzeugePaket(jahr) {
           if (istPdf(f)) { const src = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }); for (const p of await doc.copyPages(src, src.getPageIndices())) doc.addPage(p); }
           else if (!istHeic(f)) { const c = await bildZuCanvas(f, 1800); const jpg = await doc.embedJpg(await (await canvasBlob(c, .75)).arrayBuffer()); const pt = 72 / 170; doc.addPage([c.width * pt, c.height * pt]).drawImage(jpg, { x: 0, y: 0, width: c.width * pt, height: c.height * pt }); }
         } catch (e) { const p = doc.addPage([595, 842]); p.drawText(winAnsi('Datei fehlt: ' + b.datei), { x: 50, y: 780, size: 11, font }); }
+        if (melde) melde(95 * ++belege / belegeAlle);
       }
       await FS.schreiben(g.pfad, `${jahr}_${ordnerName(r.k)}_${slug(r.n, 30)}.pdf`, new Blob([await doc.save()], { type: 'application/pdf' })); n++;
     }
