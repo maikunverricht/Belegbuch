@@ -15,7 +15,7 @@ Live: <https://maikunverricht.github.io/Belegbuch/>, eingebettet im [Kontor](htt
 
 - Zwei getrennte Bereiche über `?bereich=kontor` und `?bereich=privat`; Schlüssel beginnen mit `wb-belegbuch-<bereich>-`.
 - Die Belege selbst liegen in einem Ordner des Nutzers (iCloud), nicht im Browser und nicht in „Alles sichern“.
-- `wb-belegbuch-<bereich>-fristen` meldet offene Rechnungen an das Kontor. Das Terminbuch liest sie noch nicht, auch wenn Kommentare das nahelegen.
+- `wb-belegbuch-<bereich>-fristen` meldet offene Rechnungen an das Kontor und das Terminbuch (nur Aussteller und Fälligkeit).
 - Neuer Speicherschlüssel oder neue Datenbank: in der Sicherung des Kontors eintragen (siehe `CLAUDE.md` im Kontor-Repo), sonst fehlen die Daten in „Alles sichern“.
 
 ## Aussehen
