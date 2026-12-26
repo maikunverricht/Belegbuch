@@ -661,6 +661,8 @@ html .start h1,
 html .bb-paket b,
 html .bb-satz{font-weight:400;letter-spacing:-.02em;font-variation-settings:normal}
 html .bb-mappe::before{display:none}
+/* Satz unter der Überschrift liegt ebenfalls auf dem Himmel */
+html[data-himmel-dunkel] .kopf .unter{color:#fff;text-shadow:0 1px 6px rgba(6,30,80,.45)}
 /* ═══ Ende Werkbank-Leitstand ═══ */
 </style>
 <!-- Himmel im Kopfband, eine Quelle für Kontor und alle Werkzeuge -->
@@ -1583,6 +1585,8 @@ function rendereSeite(s, maxSeite = 2000) {
     for (let i = 0; i < d.length; i += 4) hist[(.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]) | 0]++;
     const tot = ow * oh; let lo = 0, hi = 255, acc = 0; for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc > tot * .02) { lo = i; break; } }
     acc = 0; for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc > tot * .08) { hi = i; break; } }
+    /* Wenig Schrift auf reinem Weiß: dann ist auch der „dunkelste“ Anteil schon Papier, und ohne Grenze würde alles schwarz */
+    lo = Math.min(lo, Math.round(hi * .5));
     const span = Math.max(30, hi - lo);
     for (let i = 0; i < d.length; i += 4) {
       if (s.modus === 'farbe') { for (let k = 0; k < 3; k++) d[i + k] = Math.max(0, Math.min(255, (d[i + k] - lo) * 255 / span)); continue; }
@@ -1630,11 +1634,11 @@ async function inDenEingang() {
   const btn = $('#vsOk'); btn.disabled = true; btn.textContent = 'Wird gesichert …';
   const geschrieben = [];
   try {
-    for (const beleg of VS.belege) {
+    for (const [nr, beleg] of VS.belege.entries()) {
       const heic = beleg.teile.length === 1 && beleg.teile[0].heic;
       const blob = heic ? beleg.teile[0].pdf : await belegZuPdf(beleg);
       const d = new Date(); const stempel = `${iso(d)}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
-      const name = `${stempel}_${personKurz()}_eingang${heic ? '.heic' : '.pdf'}`;
+      const name = `${stempel}_${personKurz()}_eingang${nr ? '-' + (nr + 1) : ''}${heic ? '.heic' : '.pdf'}`;
       if (S.mobil) { geschrieben.push(new File([blob], name, { type: blob.type || 'application/pdf' })); continue; }
       const n = await FS.neu(['_Eingang'], name, blob);
       const a = { erfasst: `${iso(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` };
@@ -2499,7 +2503,9 @@ function paketQuote(jahr) {
   const pflicht = liste.filter(x => x.rubrik && !x.wk);
   const pflichtErw = S.bereich === 'privat' ? S.cfg.personen.filter(p => p.arbeitnehmer !== false).length + S.cfg.objekte.filter(o => o.art === 'vermietet').length : 0;
   const offen = l.filter(b => b.zahlstatus === 'offen').length;
-  const erwartet = w.erwartet + pflichtErw + offen, da = w.da + (pflichtErw - pflicht.length);
+  /* Abgelegte Belege zählen mit, sonst stünde neben „3 Belege abgelegt“ ein Ring mit 0 % */
+  const fertig = l.length - offen;
+  const erwartet = w.erwartet + pflichtErw + offen + fertig, da = w.da + (pflichtErw - pflicht.length) + fertig;
   const quote = erwartet ? Math.max(0, Math.min(100, Math.round(da / erwartet * 100))) : (l.length ? 100 : null);
   return { quote, fehlt: [...pflicht.map(String), ...w.fehlt.map(x => `${x.name} ${x.monat}`)], offen };
 }
@@ -2524,6 +2530,7 @@ function bbMappe(opt = {}) {
   const satz = istDauer ? `<b>${n} Dauerunterlage${n === 1 ? '' : 'n'}</b> – jahresunabhängig, ohne Steuersumme.`
     : !n ? `<b>Noch keine Belege</b> für ${jahr}.`
     : k ? `<b>${n} Beleg${n === 1 ? '' : 'e'}</b> abgelegt – ${k} fehl${k === 1 ? 't' : 'en'} noch fürs Steuerpaket.`
+    : q.offen ? `<b>${n} Beleg${n === 1 ? '' : 'e'}</b> abgelegt – ${q.offen === 1 ? '1 Rechnung ist' : q.offen + ' Rechnungen sind'} noch offen.`
     : `<b>${n} Beleg${n === 1 ? '' : 'e'}</b> abgelegt – das Steuerpaket ist vollständig.`;
   const ring = el('button', { class: 'bb-paket' + (q.quote === 100 ? ' voll' : ''), title: 'Steuerpaket …', 'aria-label': istDauer ? `${n} Dauerunterlagen` : `Steuerpaket ${q.quote ?? 0} Prozent vollständig`, onclick: () => istDauer ? null : zeigeSteuerpaket() },
     el('span', { class: 'rg' }), el('span', { class: 'in' }, el('b', {}, istDauer ? n : q.quote == null ? '–' : q.quote + ' %'), el('small', {}, istDauer ? 'Unterlagen' : S.cfg.abgeschlossen.includes(jahr) ? 'abgeschlossen' : 'Steuerpaket')));
@@ -2875,7 +2882,7 @@ function ansichtHilfe() {
   const wurzel = S.bereich === 'privat' ? 'iCloud Drive/Steuer' : 'iCloud Drive/Kontor/Belege';
   const kb = (name, wozu, schritte) => el('details', { class: 'tafel' }, el('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, name, ' ', el('span', { class: 'lbl' }, '· ' + wozu)), el('ol', { style: { margin: '10px 0 0', paddingLeft: '20px', color: 'var(--text-2)', fontSize: '14px' } }, schritte.map(s => el('li', {}, s))));
   return el('section', { class: 'view' },
-    el('div', { class: 'kopf' }, el('div', {}, el('h1', { html: 'Hilfe <em>& Kurzbefehle.</em>' }), el('p', { class: 'unter' }, 'Erfassen am iPhone, einsortieren am Mac. Die Kurzbefehle legt man einmal in der App „Kurzbefehle“ an.'))),
+    el('div', { class: 'kopf' }, el('div', {}, el('h1', { html: 'Hilfe <em>& Kurzbefehle.</em>' }), el('p', { class: 'unter' }, 'Erfassen am iPhone, einsortieren am Mac. Die Kurzbefehle legt man einmal in der App „Kurzbefehle“ an.')), el('button', { class: 'pill', type: 'button', onclick: () => { S.ansicht = 'eingang'; scrollTo(0, 0); zeichne(); } }, '← Zurück')),
     kb('In Eingang sichern', 'Teilen-Menü, iPhone und iPad', ['Neuer Kurzbefehl, in den Details „Im Share-Sheet anzeigen“ einschalten, Typ: PDFs und Bilder.', 'Aktion „Aus Menü auswählen“: Privat · Kontor (nur wenn beide eingerichtet).', `Aktion „Datei sichern“ nach ${wurzel}/_Eingang, „Fragen, wo gesichert werden soll“ aus.`, 'Dateiname: aktuelles Datum im Format JJJJ-MM-TT_HHmmss, dann _<Kürzel>_eingang.']),
     kb('Beleg scannen', 'Schnellstart über Zurücktippen', ['Aktion „URL öffnen“: Adresse des Belegbuchs mit ?bereich=privat&aktion=scan.', 'Einstellungen › Bedienungshilfen › Tippen › Auf Rückseite tippen › Doppeltippen: „Beleg scannen“.']),
     kb('Bezahlt melden', 'aus der Erinnerung', ['Eingabe: Text (Beleg-ID). Aktion „Datei abrufen“ _Meldungen/bezahlt.json im Ablageordner.', 'Eintrag { "id": <ID>, "datum": heute } anhängen und Datei sichern (überschreiben).', 'Erinnerung mit der ID in der Notiz als erledigt markieren.', 'Das Belegbuch übernimmt die Meldung beim nächsten Öffnen am Mac.']),
@@ -2914,7 +2921,7 @@ function ansichtStart() {
     el('span', {}, el('b', {}, 'iCloud-Ordner wählen'), el('span', { class: 'lbl' }, `${wurzel} wählen oder dort neu anlegen. Der Zugriff wird gemerkt.`))));
   else opt.append(el('div', { class: 'hinweis' }, 'Für den iCloud-Ordner am Mac bitte Chrome oder Edge verwenden – Safari darf nicht in Ordner schreiben.'));
   opt.append(el('button', { class: 'option', onclick: testablageOeffnen }, el('span', { html: IK.vor, style: { color: 'var(--text-3)', width: '28px' } }),
-    el('span', {}, el('b', {}, 'Testablage im Browser'), el('span', { class: 'lbl' }, 'Zum Ausprobieren mit Beispielbelegen. Liegt nur in diesem Browser, wird nicht synchronisiert.'))));
+    el('span', {}, el('b', {}, 'Testablage im Browser'), el('span', { class: 'lbl' }, 'Zum Ausprobieren mit eigenen Testdateien. Liegt nur in diesem Browser, wird nicht synchronisiert.'))));
   v.append(opt, el('div', { class: 'hinweis' }, 'Tipp: iCloud „Erweiterter Datenschutz“ aktivieren – dann ist der Ablageordner Ende-zu-Ende-verschlüsselt.'));
   return v;
 }
@@ -2959,8 +2966,8 @@ function ansichtEinrichtung() {
 function ansichtMobil() {
   const v = el('section', { class: 'view' });
   const n = S.sitzungErfasst;
-  v.append(el('h1', { html: n ? `${n} Beleg${n > 1 ? 'e' : ''} <em>erfasst.</em>` : 'Beleg <em>erfassen.</em>' }),
-    el('p', { class: 'unter' }, n ? 'in dieser Sitzung · Einsortieren am Mac' : 'Scannen, prüfen, in den Eingang. Einsortieren am Mac.'),
+  v.append(el('div', { class: 'kopf' }, el('div', {}, el('h1', { html: n ? `${n} Beleg${n > 1 ? 'e' : ''} <em>erfasst.</em>` : 'Beleg <em>erfassen.</em>' }),
+    el('p', { class: 'unter' }, n ? 'in dieser Sitzung · Einsortieren am Mac' : 'Scannen, prüfen, in den Eingang. Einsortieren am Mac.'))),
     erfassungsfeld());
   if (!lsGet(LS('kurzbefehl-genutzt'), false)) v.append(el('div', { class: 'hinweis' }, 'Nach „In den Eingang“ öffnet sich das Teilen-Menü. Dort „In Eingang sichern“ wählen – der Kurzbefehl legt den Beleg ohne Rückfrage in den Ordner _Eingang. ', el('button', { class: 'pill klein', onclick: () => { S.ansicht = 'hilfe'; $('#inhalt').textContent = ''; $('#inhalt').append(ansichtHilfe()); } }, 'Kurzbefehl einrichten')));
   const kz = lsRoh(LS('kuerzel')) || '';
